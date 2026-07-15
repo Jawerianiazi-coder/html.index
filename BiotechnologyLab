@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BioLabX — Virtual Biotechnology Job Simulation</title>
+<meta name="description" content="An educational virtual job simulation platform for biotechnology careers." />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #FCFBF7; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; color: #1C2521; }
+  input:focus, button:focus { outline: 2px solid #1B6B63; outline-offset: 1px; }
+  button { font-family: inherit; }
+  ::selection { background: #1B6B6330; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useMemo } = React;
+
+/* ---------------------------------- ICONS (lightweight inline SVG) ---------------------------------- */
+function Icon({ path, size = 18, color = "currentColor", strokeWidth = 2, viewBox = "0 0 24 24" }) {
+  return (
+    <svg width={size} height={size} viewBox={viewBox} fill="none" stroke={color}
+      strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+      {path}
+    </svg>
+  );
+}
+const I = {
+  Dna: (p) => <Icon {...p} path={<>
+    <path d="M6 3c0 6 12 3 12 9s-12 3-12 9" />
+    <path d="M18 3c0 6-12 3-12 9s12 3 12 9" />
+    <path d="M7.5 7h9M7 12h10M7.5 17h9" />
+  </>} />,
+  Microscope: (p) => <Icon {...p} path={<>
+    <path d="M6 18h12" /><path d="M9 18v-4a3 3 0 1 1 6 0" /><circle cx="12" cy="9" r="3" />
+    <path d="M12 6V3" /><path d="M9 21h6" />
+  </>} />,
+  TestTube: (p) => <Icon {...p} path={<>
+    <path d="M9 3v14a3 3 0 0 0 6 0V3" /><path d="M9 3h6" /><path d="M9 12h6" />
+  </>} />,
+  FlaskConical: (p) => <Icon {...p} path={<>
+    <path d="M10 2v6L4 20a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 8V2" /><path d="M9 2h6" /><path d="M7 15h10" />
+  </>} />,
+  Beaker: (p) => <Icon {...p} path={<>
+    <path d="M6 3h12" /><path d="M8 3v6l-4.5 9A1.5 1.5 0 0 0 5 20h14a1.5 1.5 0 0 0 1.5-2L16 9V3" /><path d="M6 14h12" />
+  </>} />,
+  CheckCircle2: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="9" /><path d="M9 12l2 2 4-4" /></>} />,
+  Circle: (p) => <Icon {...p} path={<circle cx="12" cy="12" r="9" />} />,
+  Lock: (p) => <Icon {...p} path={<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>} />,
+  ArrowLeft: (p) => <Icon {...p} path={<><path d="M19 12H5" /><path d="M11 18l-6-6 6-6" /></>} />,
+  ArrowRight: (p) => <Icon {...p} path={<><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></>} />,
+  ChevronRight: (p) => <Icon {...p} path={<path d="M9 18l6-6-6-6" />} />,
+  Upload: (p) => <Icon {...p} path={<><path d="M12 16V4" /><path d="M6 10l6-6 6 6" /><path d="M4 20h16" /></>} />,
+  Award: (p) => <Icon {...p} path={<><circle cx="12" cy="8" r="6" /><path d="M9 13l-2 8 5-3 5 3-2-8" /></>} />,
+  ClipboardList: (p) => <Icon {...p} path={<><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 3h6v3H9z" /><path d="M9 11h6" /><path d="M9 15h6" /><path d="M9 19h4" /></>} />,
+  BarChart3: (p) => <Icon {...p} path={<><path d="M4 20V10" /><path d="M11 20V4" /><path d="M18 20v-7" /><path d="M3 20h18" /></>} />,
+  Download: (p) => <Icon {...p} path={<><path d="M12 4v12" /><path d="M6 12l6 6 6-6" /><path d="M4 20h16" /></>} />,
+  Sparkles: (p) => <Icon {...p} path={<><path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z" /><path d="M19 15l.7 2.1L22 18l-2.3.9L19 21l-.7-2.1L16 18l2.3-.9z" /></>} />,
+};
+
+/* ---------------------------------- DATA ---------------------------------- */
+
+function q(question, options, answer) { return { question, options, answer }; }
+
+const CAREERS = [
+  {
+    id: "research-assistant", title: "Research Assistant", icon: "Microscope",
+    color: "#1B6B63", tint: "#EAF4F2", tagline: "Support real experiments from bench to notebook.",
+    lessons: [
+      { title: "Introduction to Biotechnology Research",
+        content: ["Biotechnology research turns biological systems into tools — for medicine, agriculture, and industry. A Research Assistant keeps a lab's daily experiments moving: prepping materials, running protocols, and logging what happens.",
+          "You'll work under a Principal Investigator (PI) and follow a Standard Operating Procedure (SOP) for every task, so results stay reproducible across the whole team."],
+        caseStudy: "A university lab is testing whether a plant extract slows bacterial growth. Your job this week: prepare bacterial cultures and track growth over 48 hours.",
+        activity: "Sequence the research workflow: Hypothesis → Experiment Design → Data Collection → Analysis → Conclusion. Drag each stage into order.",
+        mcqs: [
+          q("Who typically leads a research lab's overall direction?", ["Principal Investigator", "Building manager", "Sales rep", "Patient"], 0),
+          q("What does SOP stand for?", ["Standard Operating Procedure", "Special Organic Protein", "Sample Output Plan", "Sterile Operation Point"], 0),
+          q("Why do labs follow SOPs?", ["To keep results reproducible", "To save on rent", "To avoid using microscopes", "To skip data analysis"], 0),
+          q("A Research Assistant's daily work mainly involves:", ["Prepping materials, running protocols, logging data", "Managing company finances", "Designing buildings", "Writing marketing copy"], 0),
+          q("Biotechnology applies biological systems to:", ["Medicine, agriculture, and industry", "Only cooking", "Only sports", "Only weather forecasting"], 0),
+        ] },
+      { title: "Laboratory Safety",
+        content: ["Every lab task starts with safety. Personal Protective Equipment (PPE) — gloves, lab coat, safety goggles — is non-negotiable before touching any reagent or sample.",
+          "Labs are graded by Biosafety Level (BSL 1–4) based on the risk of the organisms handled. Most teaching and QC labs operate at BSL-1 or BSL-2. Know where the eyewash station, spill kit, and fire extinguisher are before you start work."],
+        caseStudy: "A trainee spills a small amount of a mild reagent on the bench. What is the correct first response?",
+        activity: "Match each safety symbol (biohazard, flammable, corrosive, sharps) to its correct meaning and required PPE.",
+        mcqs: [
+          q("PPE stands for:", ["Personal Protective Equipment", "Primary Process Engine", "Public Protection Effort", "Protein Purification Extract"], 0),
+          q("Most teaching and QC labs operate at:", ["BSL-1 or BSL-2", "BSL-4 only", "No biosafety level", "BSL-10"], 0),
+          q("Before handling any reagent you should:", ["Put on required PPE", "Eat a snack", "Turn off the lights", "Skip the SOP"], 0),
+          q("If a spill occurs, you should first:", ["Follow the spill protocol and alert your supervisor", "Ignore it", "Post about it online", "Leave the lab immediately without reporting"], 0),
+          q("The biohazard symbol warns of:", ["Biological risk materials", "Flammable liquids only", "Low battery", "Fragile equipment"], 0),
+        ] },
+      { title: "Preparing Samples and Reagents",
+        content: ["Accurate sample and reagent prep is the foundation of trustworthy results. This includes correct labeling, precise measuring (mass, volume, concentration), and proper storage temperature.",
+          "A dilution error of even 10% can invalidate an entire experiment, so pipetting technique and double-checking calculations matter as much as the science itself."],
+        caseStudy: "You need to prepare a 1:10 dilution of a stock solution for an assay. Walk through how you'd calculate and pipette this correctly.",
+        activity: "Use the interactive pipette to prepare a 1:10 dilution: 100 µL stock + 900 µL buffer.",
+        mcqs: [
+          q("A 1:10 dilution of a stock means:", ["1 part stock + 9 parts diluent", "10 parts stock only", "1 part stock + 1 part diluent", "No dilution at all"], 0),
+          q("Why must reagents be labeled clearly?", ["To prevent mix-ups and ensure traceability", "To make the fridge look tidy", "It's optional", "To save space"], 0),
+          q("A small dilution error can:", ["Invalidate the experiment's results", "Improve accuracy", "Have no effect", "Speed up the reaction always"], 0),
+          q("Reagents are often stored at specific temperatures because:", ["Temperature affects stability and activity", "It looks organized", "All reagents are the same", "Storage temperature never matters"], 0),
+          q("Good pipetting technique matters because:", ["It ensures accurate, reproducible volumes", "It is only for appearance", "Volumes never affect results", "It's unrelated to data quality"], 0),
+        ] },
+      { title: "Performing Daily Experiments",
+        content: ["Daily lab work follows a protocol step by step — setting up controls, running the experimental condition, and monitoring timing closely, since many reactions are time-sensitive.",
+          "A positive control confirms the method works; a negative control confirms you aren't seeing false results. Both are essential before trusting your data."],
+        caseStudy: "Your bacterial growth assay needs a positive control (known growth), a negative control (no bacteria), and the test sample. Explain why each is necessary.",
+        activity: "Set up a virtual 3-well experiment: assign positive control, negative control, and test sample correctly.",
+        mcqs: [
+          q("A positive control is used to:", ["Confirm the method works as expected", "Replace the test sample", "Waste materials", "Skip data analysis"], 0),
+          q("A negative control helps you:", ["Rule out false positive results", "Increase reaction speed", "Save time only", "Replace the PI"], 0),
+          q("Why is timing important in many experiments?", ["Many reactions are time-sensitive", "Timing never matters", "It only affects lunch breaks", "It affects only the report format"], 0),
+          q("Following a written protocol step-by-step ensures:", ["Consistency and reproducibility", "Faster coffee breaks", "Random results", "Less accurate data"], 0),
+          q("If an experiment has no controls, the results are:", ["Difficult to trust or interpret", "Automatically correct", "Always publishable", "Guaranteed accurate"], 0),
+        ] },
+      { title: "Recording Results and Writing Laboratory Notes",
+        content: ["A lab notebook is a legal and scientific record. Entries should be dated, written in real time (not from memory later), and include raw data, observations, and any deviations from protocol.",
+          "Clear notes let anyone — including future you — reproduce the experiment and trust the conclusions drawn from it."],
+        caseStudy: "You observe unexpected cloudiness in a sample mid-experiment. How should you document this in your lab notebook?",
+        activity: "Write a short lab note entry using the date, observation, and deviation format.",
+        mcqs: [
+          q("Lab notebook entries should be written:", ["In real time, not from memory later", "Only at the end of the month", "Only when convenient", "Never dated"], 0),
+          q("A good lab note includes:", ["Raw data, observations, and deviations", "Only the final conclusion", "Personal opinions only", "Nothing about the protocol"], 0),
+          q("Why record unexpected observations, even if they seem minor?", ["They may affect interpretation of results", "They are irrelevant", "To fill space", "To slow down the report"], 0),
+          q("A lab notebook serves as:", ["A scientific and legal record", "A personal diary only", "Marketing material", "A grocery list"], 0),
+          q("Good documentation allows:", ["Others to reproduce the experiment", "Only the writer to understand it", "Data to be deleted safely", "Results to be guessed"], 0),
+        ] },
+    ],
+  },
+  {
+    id: "molecular-biology-technician", title: "Molecular Biology Technician", icon: "Dna",
+    color: "#7A4FA3", tint: "#F2EEF8", tagline: "Extract, amplify, and read the code of life.",
+    lessons: [
+      { title: "DNA Extraction",
+        content: ["DNA extraction pulls genetic material out of cells for downstream analysis. The core steps are: lysing (breaking open) the cells, removing proteins and lipids, and precipitating the purified DNA — usually with cold ethanol.",
+          "Extracted DNA quality is checked by purity ratio (A260/A280) and concentration before it's used in any further test."],
+        caseStudy: "You're extracting DNA from a cheek-swab sample for a teaching lab. The lysis step isn't fully breaking open the cells — what might be wrong?",
+        activity: "Order the DNA extraction steps: Lysis → Protein removal → Precipitation → Wash → Elution.",
+        mcqs: [
+          q("The first step of DNA extraction is:", ["Cell lysis", "Ethanol precipitation", "Gel loading", "PCR amplification"], 0),
+          q("DNA is commonly precipitated using:", ["Cold ethanol", "Warm water", "Vinegar", "Sugar syrup"], 0),
+          q("A260/A280 ratio is used to check:", ["DNA purity", "Room temperature", "Cell count", "pH of buffer"], 0),
+          q("Lysis buffer functions to:", ["Break open the cell membrane", "Amplify DNA", "Stain proteins", "Cool the sample"], 0),
+          q("After extraction, DNA quality should be:", ["Checked before further use", "Assumed to be perfect", "Ignored", "Discarded"], 0),
+        ] },
+      { title: "RNA Extraction",
+        content: ["RNA extraction is similar to DNA extraction but requires extra care: RNA degrades quickly due to RNase enzymes present almost everywhere, including on skin.",
+          "Technicians use RNase-free consumables, keep samples on ice, and work quickly to preserve RNA integrity for downstream tests like RT-PCR."],
+        caseStudy: "Your RNA sample shows signs of degradation on the gel. What handling mistakes could have caused this?",
+        activity: "Identify RNase contamination risks in a simulated bench setup (ungloved hands, warm samples, non-RNase-free tubes).",
+        mcqs: [
+          q("RNA degrades quickly mainly because of:", ["RNase enzymes", "Too much cold", "Excess DNA", "Bright lighting"], 0),
+          q("To protect RNA integrity, technicians should:", ["Use RNase-free consumables and keep samples cold", "Work slowly at room temperature", "Avoid gloves", "Skip ice entirely"], 0),
+          q("RNA extracted for testing is often used later in:", ["RT-PCR", "Gel filtration only", "Cell culture only", "Nothing further"], 0),
+          q("RNases are found:", ["Almost everywhere, including skin", "Only in freezers", "Nowhere in nature", "Only in plants"], 0),
+          q("Keeping RNA samples on ice helps to:", ["Slow enzymatic degradation", "Speed up degradation", "Change RNA sequence", "Increase RNase activity"], 0),
+        ] },
+      { title: "PCR (Polymerase Chain Reaction)",
+        content: ["PCR amplifies a specific DNA segment millions of times through repeated cycles of denaturation (heat separates DNA strands), annealing (primers bind), and extension (new strands are built).",
+          "A basic PCR reaction needs template DNA, primers, DNA polymerase, nucleotides (dNTPs), and buffer — cycled roughly 25–35 times in a thermal cycler."],
+        caseStudy: "Your PCR shows no amplification band. List two possible reasons (e.g., wrong annealing temperature, missing primer, degraded template).",
+        activity: "Build a PCR reaction mix by dragging the correct components into the tube: template, primers, polymerase, dNTPs, buffer.",
+        mcqs: [
+          q("PCR is used to:", ["Amplify a specific DNA segment", "Destroy all DNA", "Sequence proteins", "Stain cells"], 0),
+          q("The three main PCR steps are:", ["Denaturation, annealing, extension", "Lysis, wash, elution", "Filtering, mixing, cooling", "Staining, drying, loading"], 0),
+          q("A PCR reaction requires:", ["Template DNA, primers, polymerase, dNTPs", "Only water", "Only primers", "Only a thermal cycler with nothing inside"], 0),
+          q("Denaturation in PCR happens through:", ["Heating to separate DNA strands", "Freezing the sample", "Adding sugar", "Adding salt only"], 0),
+          q("A typical PCR runs for about:", ["25–35 cycles", "2 cycles", "500 cycles", "1 cycle"], 0),
+        ] },
+      { title: "Gel Electrophoresis",
+        content: ["Gel electrophoresis separates DNA fragments by size. Samples are loaded into wells in an agarose gel, and an electric current pulls the negatively charged DNA through the gel — smaller fragments move faster.",
+          "A DNA ladder (marker of known sizes) run alongside samples lets you estimate fragment size, and staining under UV light makes bands visible."],
+        caseStudy: "Your gel shows smeared bands instead of sharp ones. What could cause smearing (degraded sample, overloaded well, old gel)?",
+        activity: "Load a virtual gel: place the DNA ladder in lane 1 and samples in the following lanes, then run the gel.",
+        mcqs: [
+          q("Gel electrophoresis separates DNA by:", ["Fragment size", "Color", "Smell", "Temperature"], 0),
+          q("Smaller DNA fragments move through the gel:", ["Faster than larger fragments", "Slower than larger fragments", "At the same speed always", "Not at all"], 0),
+          q("A DNA ladder is used to:", ["Estimate fragment size", "Increase DNA amount", "Replace primers", "Stop the reaction"], 0),
+          q("DNA moves toward which electrode?", ["The positive electrode (it's negatively charged)", "The negative electrode", "It doesn't move", "Randomly"], 0),
+          q("Bands are typically visualized using:", ["UV light with stain", "Sound waves", "Boiling", "Freezing"], 0),
+        ] },
+      { title: "DNA Sequencing",
+        content: ["DNA sequencing determines the exact order of nucleotides (A, T, C, G) in a DNA strand. Sanger sequencing (classic) and Next-Generation Sequencing (NGS, high-throughput) are the two major approaches used today.",
+          "Sequencing results — a chromatogram or raw read file — are checked for quality before being compared against reference databases."],
+        caseStudy: "A sequencing chromatogram shows overlapping peaks in one region. What might this indicate about the sample?",
+        activity: "Read a simplified chromatogram and identify the correct nucleotide sequence from peak colors.",
+        mcqs: [
+          q("DNA sequencing determines:", ["The order of nucleotides in DNA", "The color of DNA", "The weight of a cell", "The pH of a buffer"], 0),
+          q("Two major sequencing approaches are:", ["Sanger sequencing and NGS", "PCR and ELISA", "Gel and centrifuge only", "Only microscopy"], 0),
+          q("NGS stands for:", ["Next-Generation Sequencing", "New Genetic Solution", "Nuclear Growth Standard", "Nitrogen Gas Sensor"], 0),
+          q("Sequencing results are commonly shown as a:", ["Chromatogram", "Bar chart of temperature", "Weather map", "Pie chart of pH"], 0),
+          q("Overlapping peaks in a chromatogram can indicate:", ["A mixed or contaminated sample", "A perfect clean read always", "No DNA present", "A missing primer only"], 0),
+        ] },
+    ],
+  },
+  {
+    id: "cell-culture-technician", title: "Cell Culture Technician", icon: "FlaskConical",
+    color: "#B5651D", tint: "#FBF1E7", tagline: "Grow and maintain living cells for research and therapy.",
+    lessons: [
+      { title: "Cell Culture Basics",
+        content: ["Cell culture is the process of growing cells outside their natural environment, in controlled conditions of temperature (usually 37°C), CO₂ (usually 5%), and humidity.",
+          "Cells are grown either as adherent cultur
